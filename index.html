@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lila · Haz tu pedido</title>
-<meta name="claude:search" content="Página para que los clientes de Lila armen su pedido de alfajores y galletas artesanales: eligen productos, retiro o reparto y una fecha disponible, ven el total y envían el pedido por WhatsApp. Colores lila y verde.">
+<meta name="claude:search" content="Página para que los clientes de Lila armen su pedido de alfajores y galletas artesanales: eligen productos, retiro o reparto y fecha, ven el total y envían el pedido por WhatsApp. Colores lila y verde.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
@@ -25,6 +25,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .seg button{flex:1 1 auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 .seg button.on{background:var(--lila);color:#fff;border-color:var(--lila);font-weight:bold}
 .sm{font-size:13px;color:var(--soft)}.bad{color:var(--bad)}.hide{display:none}
+.tag{display:inline-block;font-size:11px;font-weight:bold;padding:1px 8px;border-radius:99px;background:var(--lila);color:#fff;margin-left:4px}
 .big{font-size:22px;font-weight:bold}
 a.main{display:block;text-align:center;text-decoration:none;padding:14px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:bold;font-size:17px;margin-top:10px}
 a.main.off{opacity:.45}
@@ -38,17 +39,19 @@ a.main.off{opacity:.45}
 <div class="card">
  <label>¿Cómo lo quieres?</label>
  <div class="seg" id="ent"><button data-v="Retiro" class="on">Retiro en Ñuñoa</button><button data-v="Reparto">Reparto</button></div>
+ <div id="retiro">
+  <label for="fret">Día que te acomoda para retirar (opcional, lo coordinamos con Lila)</label><input id="fret" type="date">
+  <div class="sm" style="margin-top:6px">El pedido debe estar pagado antes del retiro.</div>
+ </div>
  <div id="repto" class="hide">
   <label for="comuna">Comuna</label><select id="comuna"></select>
   <label for="dir">Dirección</label><input id="dir" autocomplete="street-address">
+  <label>Fecha de reparto (miércoles)</label><div class="seg" id="fechas"></div>
  </div>
- <label>Fecha disponible</label>
- <div class="seg" id="fechas"></div>
- <div class="sm" id="regla"></div>
 </div>
 <div class="card">
  <label for="cliente">Tu nombre</label><input id="cliente" autocomplete="name">
- <label for="notas">Notas (sabores de las cajas, dedicatoria…)</label><textarea id="notas" rows="2"></textarea>
+ <label for="notas">Notas (sabores de las cajas, dedicatoria, requerimientos especiales de formato o de empaque, etc)</label><textarea id="notas" rows="3"></textarea>
 </div>
 <div class="card">
  <div class="sm">Subtotal <b id="sub">$0</b> · Despacho <b id="desp">$0</b></div>
@@ -57,33 +60,54 @@ a.main.off{opacity:.45}
  <a class="main off" id="wa" target="_blank" rel="noopener">Enviar pedido por WhatsApp</a>
 </div>
 <script>
-/* ===== REGLAS (pídele a Claude que las cambie) ===== */
+/* ===== CONFIGURACIÓN (se actualiza pegándole a Claude lo que copias en Ajustes de tu app) ===== */
+const CFG={"prods":[{"id":"alf1","name":"Alfajor manjar","price":1500,"kind":"alf","units":1,"stock":null,"lim":false},{"id":"alf2","name":"Alfajor manjar con centro de Nutella","price":1500,"kind":"alf","units":1,"stock":null,"lim":false},{"id":"alf3","name":"Alfajor manjar con mant. de maní","price":1500,"kind":"alf","units":1,"stock":null,"lim":false},{"id":"gal1","name":"Galletas chips chocolate 250 g","price":4500,"kind":"gal","units":1,"stock":null,"lim":false},{"id":"gal2","name":"Galletas jengibre 250 g","price":4500,"kind":"gal","units":1,"stock":null,"lim":false},{"id":"gal3","name":"Galletas mix 250 g","price":4500,"kind":"gal","units":1,"stock":null,"lim":false},{"id":"caja8","name":"Caja 8 alfajores","price":12000,"kind":"caja","units":8,"stock":null,"lim":false},{"id":"caja12","name":"Caja 12 alfajores","price":16500,"kind":"caja","units":12,"stock":null,"lim":false}],"near":1500,"far":2500,"free":20000,"cerradas":[["2026-12-24","2027-01-03"]],"minDias":3,"maxDias":21};
+/* ================================================================================================= */
 const WA="56983183898";
-const DIAS_REPARTO=[3];
-const DIAS_RETIRO=[3,4,5,6];
-const MIN_DIAS=3, MAX_DIAS=21;
-const CERRADAS=[];
-const MAX_ALF=48, MAX_GAL=8;
-const PRODS=[["alf1","Alfajor manjar",1500],["alf2","Alfajor manjar con centro de Nutella",1500],["alf3","Alfajor manjar con mant. de maní",1500],["gal1","Galletas chips chocolate 250 g",4500],["gal2","Galletas jengibre 250 g",4500],["gal3","Galletas mix 250 g",4500],["caja8","Caja 8 alfajores",12000],["caja12","Caja 12 alfajores",16500]];
 const COMUNAS=[["Ñuñoa",1],["Peñalolén",1],["La Reina",1],["Macul",1],["Otra comuna de Santiago",0]];
-const NEAR=1500,FAR=2500,FREE=20000;
-/* ================================================== */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"$"+Number(n||0).toLocaleString("es-CL");
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-let q={},entrega="Retiro",fecha="";
-const alfN=()=>(q.alf1||0)+(q.alf2||0)+(q.alf3||0)+(q.caja8||0)*8+(q.caja12||0)*12, galN=()=>(q.gal1||0)+(q.gal2||0)+(q.gal3||0);
-function calc(){const sub=PRODS.reduce((s,p)=>s+(q[p[0]]||0)*p[2],0);let desp=0;if(entrega=== "Reparto"&&sub<FREE){const c=COMUNAS.find(x=>x[0]===$("comuna").value);desp=c&&c[1]?NEAR:FAR}return{sub,desp,total:sub+desp}}
-function fechasOk(){const days=entrega=== "Reparto"?DIAS_REPARTO:DIAS_RETIRO,out=[],t=new Date();t.setHours(12,0,0,0);for(let i=MIN_DIAS;i<=MAX_DIAS;i++){const d=new Date(t);d.setDate(t.getDate()+i);if(days.includes(d.getDay())&&!CERRADAS.includes(iso(d)))out.push(d)}return out}
-function drawFechas(){const f=fechasOk();if(!f.some(d=>iso(d)===fecha))fecha=f[0]?iso(f[0]):"";$("fechas").innerHTML=f.map(d=>`<button data-f="${iso(d)}" class="${iso(d)===fecha?"on":""}">${esc(d.toLocaleDateString("es-CL",{weekday:"short",day:"numeric",month:"short"}))}</button>`).join("")||'<span class="sm">Sin fechas disponibles por ahora.</span>';$("regla").textContent=`Pedidos con al menos ${MIN_DIAS} días de anticipación. Máximo ${MAX_ALF} alfajores y ${MAX_GAL} bolsas de galletas por pedido.`}
-function build(){ $("prods").innerHTML=PRODS.map(p=>`<div class="row"><div>${esc(p[1])}<div class="sm">${money(p[2])}</div></div><div class="step"><button data-k="${p[0]}" data-d="-1">−</button><b id="q_${p[0]}">0</b><button data-k="${p[0]}" data-d="1">+</button></div></div>`).join("");$("comuna").innerHTML=COMUNAS.map(c=>`<option>${esc(c[0])}</option>`).join("");drawFechas()}
-function upd(msg){PRODS.forEach(p=>$("q_"+p[0]).textContent=q[p[0]]||0);const c=calc();$("sub").textContent=money(c.sub);$("desp").textContent=money(c.desp);$("total").textContent=money(c.total);const falta=!Object.values(q).some(v=>v>0)?"Agrega al menos un producto":!$("cliente").value.trim()?"Escribe tu nombre":!fecha?"Elige una fecha":entrega=== "Reparto"&&!$("dir").value.trim()?"Falta la dirección":"";$("hint").textContent=msg||falta||(entrega=== "Reparto"&&c.sub<FREE?`Despacho gratis desde ${money(FREE)} (te faltan ${money(FREE-c.sub)})`:"");$("hint").className="sm"+(msg?" bad":"");const a=$("wa");a.classList.toggle("off",!!falta);if(falta){a.removeAttribute("href");return}const lines=PRODS.filter(p=>q[p[0]]).map(p=>`• ${q[p[0]]} × ${p[1]}`);const code=btoa(unescape(encodeURIComponent(JSON.stringify({c:$("cliente").value.trim(),t:"WhatsApp",q,e:entrega,m:$("comuna").value,d:$("dir").value.trim(),f:fecha,n:$("notas").value.trim()})))).replace(/\+/g,"-").replace(/\//g,"_");const fl=new Date(fecha+"T12:00").toLocaleDateString("es-CL",{weekday:"long",day:"numeric",month:"long"});const txt=`Hola Lila! Quiero hacer este pedido 🍪\nNombre: ${$("cliente").value.trim()}\n${lines.join("\n")}\nEntrega: ${entrega=== "Reparto"?"Reparto a "+$("comuna").value+" – "+$("dir").value.trim():"Retiro en Ñuñoa"}, ${fl}\nTotal: ${money(c.total)} (despacho ${money(c.desp)})${$("notas").value.trim()?"\nNotas: "+$("notas").value.trim():""}\n(Pedido por confirmar)\nLILA:${code}`;a.href="https://wa.me/"+WA+"?text="+encodeURIComponent(txt)}
-$("prods").onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k,old=q[k]||0;q[k]=Math.max(0,old+Number(b.dataset.d));if(alfN()>MAX_ALF||galN()>MAX_GAL){q[k]=old;upd(`Máximo por pedido: ${MAX_ALF} alfajores y ${MAX_GAL} bolsas de galletas. Para pedidos más grandes escríbele directo a Lila.`);return}upd()};
-$("ent").onclick=e=>{const b=e.target.closest("button");if(!b)return;entrega=b.dataset.v;[...$("ent").children].forEach(x=>x.classList.toggle("on",x===b));$("repto").classList.toggle("hide",entrega!=="Reparto");drawFechas();upd()};
-$("fechas").onclick=e=>{const b=e.target.closest("button");if(!b)return;fecha=b.dataset.f;drawFechas();upd()};
-["comuna","dir","cliente","notas"].forEach(i=>$(i).addEventListener("input",()=>upd()));
-build();upd();
+const closed=f=>CFG.cerradas.some(r=>f>=r[0]&&f<=r[1]);
+const dmy=f=>f.split("-").reverse().join("/");
+const P=CFG.prods;
+let q={},entrega="Retiro",fecha="",msg="";
+function calc(){const sub=P.reduce((s,p)=>s+(q[p.id]||0)*p.price,0);let desp=0;
+ if(entrega==="Reparto"&&sub<CFG.free){const c=COMUNAS.find(x=>x[0]===$("comuna").value);desp=c&&c[1]?CFG.near:CFG.far}return{sub,desp,total:sub+desp}}
+function wednesdays(){const out=[],t=new Date();t.setHours(12,0,0,0);
+ for(let i=CFG.minDias;i<=CFG.maxDias;i++){const d=new Date(t);d.setDate(t.getDate()+i);if(d.getDay()===3&&!closed(iso(d)))out.push(d)}return out}
+function drawFechas(){const f=wednesdays();if(!f.some(d=>iso(d)===fecha))fecha=f[0]?iso(f[0]):"";
+ $("fechas").innerHTML=f.map(d=>`<button data-f="${iso(d)}" class="${iso(d)===fecha?"on":""}">${esc(d.toLocaleDateString("es-CL",{day:"numeric",month:"short"}))}</button>`).join("")||'<span class="sm">Sin fechas de reparto disponibles por ahora.</span>'}
+function drawProds(){ $("prods").innerHTML=P.map(p=>{const out=p.stock!=null&&p.stock<=0;
+ return `<div class="row"><div>${esc(p.name)}${p.lim?'<span class="tag">Edición limitada</span>':""}<div class="sm">${money(p.price)}${p.stock!=null?(out?" · Agotado":" · quedan "+p.stock):""}</div></div>
+ <div class="step"><button data-k="${p.id}" data-d="-1">−</button><b>${q[p.id]||0}</b><button data-k="${p.id}" data-d="1"${out?" disabled":""}>+</button></div></div>`}).join("")}
+function upd(){const c=calc();
+ $("sub").textContent=money(c.sub);$("desp").textContent=money(c.desp);$("total").textContent=money(c.total);
+ const fr=$("fret").value;
+ const falta=!Object.values(q).some(v=>v>0)?"Agrega al menos un producto":!$("cliente").value.trim()?"Escribe tu nombre":
+  entrega==="Reparto"?!$("dir").value.trim()?"Falta la dirección":!fecha?"Elige una fecha de reparto":"":
+  fr&&(closed(fr)||fr<iso(new Date(Date.now()+CFG.minDias*864e5))||fr>iso(new Date(Date.now()+CFG.maxDias*864e5)))?"Ese día de retiro no está disponible; elige otro o déjalo en blanco para coordinar":"";
+ $("hint").textContent=msg||falta||(entrega==="Reparto"&&c.sub<CFG.free?`Despacho gratis desde ${money(CFG.free)} (te faltan ${money(CFG.free-c.sub)})`:"");
+ $("hint").className="sm"+(msg||falta.startsWith("Ese")?" bad":"");
+ const a=$("wa");a.classList.toggle("off",!!falta);
+ if(falta){a.removeAttribute("href");return}
+ const L=["Hola Lila! Quiero hacer un pedido 🍪","Nombre: "+$("cliente").value.trim(),"Pedido:",...P.filter(p=>q[p.id]).map(p=>`• ${q[p.id]} × ${p.name}`),"Entrega: "+entrega];
+ if(entrega==="Reparto")L.push("Comuna: "+$("comuna").value,"Dirección: "+$("dir").value.trim(),"Fecha: "+dmy(fecha));
+ else L.push("Fecha: "+(fr?dmy(fr):"a coordinar"));
+ if($("notas").value.trim())L.push("Notas: "+$("notas").value.trim());
+ L.push(`Total: ${money(c.total)}${entrega==="Reparto"?" (despacho incluido)":""}`);
+ a.href="https://wa.me/"+WA+"?text="+encodeURIComponent(L.join("\n"))}
+$("prods").onclick=e=>{const b=e.target.closest("button");if(!b)return;const p=P.find(x=>x.id===b.dataset.k),old=q[p.id]||0,n=Math.max(0,old+Number(b.dataset.d));
+ if(p.stock!=null&&n>p.stock){msg=`Solo quedan ${p.stock} de ${p.name}`;upd();return}
+ msg="";q[p.id]=n;drawProds();upd};
+$("ent").onclick=e=>{const b=e.target.closest("button");if(!b)return;entrega=b.dataset.v; [...$("ent").children].forEach(x=>x.classList.toggle("on",x===b));
+ $("repto").classList.toggle("hide",entrega!=="Reparto");$("retiro").classList.toggle("hide",entrega!=="Retiro");upd};
+$("fechas").onclick=e=>{const b=e.target.closest("button");if(!b)return;fecha=b.dataset.f;drawFechas();upd};
+["comuna","dir","cliente","notas","fret"].forEach(i=>$(i).addEventListener("input",()=>upd()));
+$("comuna").innerHTML=COMUNAS.map(c=>`<option>${esc(c[0])}</option>`).join("");
+$("fret").min=iso(new Date(Date.now()+CFG.minDias*864e5));$("fret").max=iso(new Date(Date.now()+CFG.maxDias*864e5));
+drawProds();drawFechas();upd;
 </script>
 </main>
 </body>
